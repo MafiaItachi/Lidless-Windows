@@ -30,7 +30,18 @@ Lidless runs in the notification area. Drag the slider to preview a duration, th
 > [!IMPORTANT]
 > The lid option can change the active power plan on battery and AC. For a normal open-lid timer, turn off **Keep awake with lid closed** before starting. Stop the session and confirm sleep or shutdown before putting a laptop in a bag. See [power settings and recovery](#power-settings-and-recovery).
 
-## Demo and memory measurements
+## Windows test results
+
+The [Windows Server 2022 job](https://github.com/MafiaItachi/Lidless-Windows/actions/runs/52313755284) passed the simulated crash recovery and idle memory checks for the v3.0.3 source. The job built its own executable. All five samples in each phase gave the same rounded values.
+
+| Idle state | Private working set | Total working set |
+| --- | ---: | ---: |
+| Minimized to tray | 1.24 MiB | 9.43 MiB |
+| Panel visible | 1.60 MiB | 9.78 MiB |
+
+The total includes shared pages. This test used no active timer or lid override. Measurements on a laptop can differ. See [the measurement script](./measure.ps1) and [recorded values](./tests/windows-idle.csv).
+
+## Demo and VM measurements
 
 The [portrait video](./Lidless-Rust-3.0.3-VM.mp4) shows a timer, Settings, automatic theme switching and live memory measurements. It was recorded in QEMU with Wine 10 at 100% scaling. A frame around 11.8 seconds shows a clipped footer during expansion. Native Windows smoothness and physical lid behavior still need verification.
 
