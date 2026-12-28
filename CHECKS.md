@@ -1,0 +1,36 @@
+# Lidless 3.0.3 verification
+
+## Panel motion
+
+- Opening uses a 180 ms fade and a 10-unit slide from the tray side. Settings expands over 240 ms and collapses over 210 ms. These are target durations after the first frame. A busy computer can take longer.
+- The app clips the expanded panel and moves the footer. Text stays at its original scale. The app uses one rendered panel with a temporary strip of pixels during resizing. That strip and the panel animation timer are released when motion ends.
+- Clicking Settings again during a transition reverses it from the last displayed height. The first frame is prepared before showing the window. When Windows client-area animations are disabled, the layout changes immediately.
+
+## Automated checks
+
+Four transition tests cover timing, bounds at 48–480 DPI, tray positioning and reversal. Five slider tests cover dragging, release and interrupted motion. Nine timer and power tests cover battery behavior and policy restoration. Build commands are in README.md. The workflow includes a separate Windows simulation test.
+
+The x64 executable is unsigned and 82,432 bytes. The source ZIP includes the portrait video at the top level. Light.png and Dark.png are frames from it. The tests/frames folder contains historical observations from 3.0 and 3.0.1.
+
+## VM results
+
+The executable was run in a QEMU Linux guest using Wine 10 with X11 compositing. At 150% scale a separate test reversed both expansion and collapse after 95 ms, hid the panel mid-transition and reopened it. All six checks ended at the expected 410 or 917 pixel height. Two tray reopens moved from y=33 to y=48 through intermediate positions. The process responded to a final check and exited normally.
+
+The 25-second MP4 shows the actual app at 100% scale. The video crops the virtual desktop around the panel and enlarges it for portrait viewing. The graph underneath shows app memory. The 30 fps export repeats frames to preserve timing from 333 samples (about 13 per second). The VM limits the motion visible in the recording. Open, expand, collapse, drag to 2 hours, Auto switching from light to dark, tray reopen and Off were observed.
+
+The visible panel moved between 273 and 611 pixels. No all-black flashes appeared at five sampled locations. An intermediate capture around 11.8 seconds shows the bottom of the panel clipped during expansion. This was also seen at 150% scale. The cause could not be isolated to the app or the guest compositor. Native Windows smoothness and physical lid behavior have not been verified.
+
+The panel-trace.csv file uses desktop pixels before cropping. Theme, active indicator, slider thumb center and visible height are estimated from screen colors. Zeros during tray or fade mean no measurement. Window geometry is intentionally larger than the visible panel during the reveal.
+
+## RAM
+
+The measurements in memory.csv are in KiB. The graph uses Private_Clean plus Private_Dirty in the app process's guest smaps_rollup. This includes Wine pages in the app process and excludes separate guest services and the recorder. The test used an open lid and no recovery helper.
+
+| State | 100% scale | 150% scale, separate run |
+| --- | ---: | ---: |
+| Fresh tray | 3.04 MiB | 3.16 MiB |
+| First open | 4.45 MiB | 5.19 MiB |
+| Settings open, active session | 5.03 MiB | 6.55 MiB |
+| Sampled peak during motion | 6.02 MiB | 8.93 MiB |
+
+The 2–3 MiB target remains unverified on Windows. The short-lived row cache scales with the panel's pixel dimensions. Measure-RAM.ps1 can sample memory on a Windows PC.

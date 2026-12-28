@@ -1,0 +1,7 @@
+/target/
+/*.exe
+/unit
+/RAM-*.csv
+/panel-test
+/slider-test
+/memory-windows.csv

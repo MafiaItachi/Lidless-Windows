@@ -1,0 +1,72 @@
+name: Rust Windows x64
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64-posix
+          rustup toolchain install 1.85.0 --profile minimal --target x86_64-pc-windows-gnu
+          rustup override set 1.85.0
+      - name: Test and build
+        run: |
+          rustc --edition 2021 --test tests/policy.rs -o unit
+          ./unit
+          rustc --edition 2021 --test tests/slider.rs -o slider-test
+          ./slider-test
+          rustc --edition 2021 --test tests/transition.rs -o panel-test
+          ./panel-test
+          bash build.sh --features simulation
+          mv Lidless.exe simulation.exe
+          bash build.sh
+          sha256sum Lidless.exe > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-for-testing
+          retention-days: 1
+          path: |
+            Lidless.exe
+            SHA256SUMS.txt
+            simulation.exe
+  test-windows:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: build-for-testing
+      - name: Check simulated crash recovery
+        shell: pwsh
+        run: |
+          $p = Start-Process .\simulation.exe -ArgumentList '--crash-test' -PassThru
+          if (!$p.WaitForExit(20000) -or $p.ExitCode -ne 77) { throw 'Unexpected test termination' }
+          for ($i=0; $i -lt 100; $i++) {
+            $state = Get-ItemProperty 'HKCU:\Software\LidlessRustSimulation'
+            if ($state.AC -eq 1 -and $state.DC -eq 2 -and $null -eq $state.RestoreLid1) { break }
+            Start-Sleep -Milliseconds 100
+          }
+          if ($i -eq 100) { throw 'Guard failed to restore simulated settings' }
+      - name: Measure idle memory
+        shell: pwsh
+        run: .\measure.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lidless-Rust-x64
+          path: |
+            Lidless.exe
+            SHA256SUMS.txt
+            README.md
+            LICENSE
+            Lucide-LICENSE.txt
+            memory-windows.csv
+            Measure-RAM.ps1
