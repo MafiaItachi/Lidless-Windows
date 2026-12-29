@@ -2,7 +2,7 @@ name: Rust Windows x64
 on:
   workflow_dispatch:
   push:
-    branches: [main, fix/tray-startup]
+    branches: [main]
 permissions:
   contents: read
 jobs:

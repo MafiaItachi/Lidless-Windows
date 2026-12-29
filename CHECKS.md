@@ -1,4 +1,29 @@
-# Lidless 3.0.3 verification
+# Lidless 3.0.4 verification
+
+[Windows CI run](https://github.com/MafiaItachi/Lidless-Windows/actions/runs/52502076257) built the 83,968-byte Windows x64 executable, ran 23 Rust tests and passed the separate simulated crash recovery check. SHA256SUMS.txt identifies the packaged executable.
+
+## Notification area
+
+The test launched the executable with no arguments on Windows Server 2022. Windows returned S_OK from Shell_NotifyIconGetRect at all eight checkpoints.
+
+| Check | Expected panel | Result |
+| --- | --- | --- |
+| First launch | Hidden | Passed |
+| Simulated tray left click | Visible | Passed |
+| Hide to tray button | Hidden | Passed |
+| TaskbarCreated message | Hidden | Passed |
+| Second launch | Visible | Passed |
+| Close request | Hidden | Passed |
+| Reopen from tray | Visible | Passed |
+| Esc | Hidden | Passed |
+
+The explicit Quit command ended the process. The test used real shell registration and simulated input and taskbar messages. It did not restart Explorer, pin the icon, exercise physical laptop hardware, or confirm icon placement on a particular user's Windows 10 or 11 desktop.
+
+The idle samples in tests/windows-tray-3.0.4.csv show 1.22 MiB private and 9.32 MiB total working set while hidden, and 1.58 MiB private and 9.66 MiB total while open. These figures are specific to the CI worker.
+
+---
+
+# Historical verification for Lidless 3.0.3
 
 ## Panel motion
 

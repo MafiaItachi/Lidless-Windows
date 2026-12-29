@@ -4,12 +4,12 @@
   Keep your PC awake for a set time, while an app runs, or until you switch it off.
 </p>
 <p align="center">
-  <strong>v3.0.3</strong> · Windows 10 &amp; 11 x64 · Rust + Win32 · MIT
+  <strong>v3.0.4</strong> · Windows 10 &amp; 11 x64 · Rust + Win32 · MIT
 </p>
 <p align="center">
-  <a href="https://github.com/MafiaItachi/Lidless-Windows/raw/refs/heads/main/downloads/Lidless-Rust-3.0.3-Windows-x64.zip"><strong>Download for Windows</strong></a>
+  <a href="https://github.com/MafiaItachi/Lidless-Windows/raw/refs/heads/main/downloads/Lidless-Rust-3.0.4-Windows-x64.zip"><strong>Download for Windows</strong></a>
   &nbsp; · &nbsp;
-  <a href="./Lidless-Rust-3.0.3-VM.mp4">Watch the 25-second demo</a>
+  <a href="./Lidless-Rust-3.0.3-VM.mp4">Watch the v3.0.3 demo</a>
   &nbsp; · &nbsp;
   <a href="https://github.com/MafiaItachi/Lidless-Windows/archive/refs/heads/main.zip">Source with video</a>
 </p>
@@ -19,6 +19,12 @@
   &nbsp;&nbsp;
   <a href="./Lidless-Rust-3.0.3-VM.mp4"><img src="./Dark.png" width="35%" alt="Dark theme with a two-hour timer running and the RAM graph below"></a>
 </p>
+
+**Double-click Lidless.exe once to start in the tray.** Click the coffee cup near the clock to open Lidless. If the cup is hidden, select the **^** arrow and drag the cup beside the clock. Running Lidless.exe again opens the existing panel.
+
+Press **Esc**, choose **Hide to tray**, click outside the panel or use **Alt+F4** to hide it without ending your session. **Quit Lidless** stops the session and exits.
+
+### Timers and controls
 
 Lidless runs in the notification area. Drag the slider to preview a duration, then release to start it. The panel slides in from the tray and Settings expands in place. Auto appearance follows your Windows theme.
 
@@ -30,20 +36,27 @@ Lidless runs in the notification area. Drag the slider to preview a duration, th
 > [!IMPORTANT]
 > The lid option can change the active power plan on battery and AC. For a normal open-lid timer, turn off **Keep awake with lid closed** before starting. Stop the session and confirm sleep or shutdown before putting a laptop in a bag. See [power settings and recovery](#power-settings-and-recovery).
 
+## Tray startup in v3.0.4
+
+* Windows sometimes starts tray apps before Explorer is ready. If registration fails, Lidless retries after 0.5, 1 and 2 seconds, then at increasing intervals up to 30 seconds. The retry timer stops after success.
+* If the tray remains unavailable, Lidless shows a fallback panel and enables a taskbar button. An unresolved power recovery issue also opens the panel.
+* Use `Lidless.exe --show` to open the panel immediately. Launch at login uses `--tray` and does not reopen an existing panel.
+* The tray test checks registration through `Shell_NotifyIconGetRect` and exercises the panel with simulated Windows messages. Placement in the visible tray or the hidden icons menu remains a Windows user preference.
+
 ## Windows test results
 
-The [Windows Server 2022 job](https://github.com/MafiaItachi/Lidless-Windows/actions/runs/52313755284) passed the simulated crash recovery and idle memory checks for the v3.0.3 source. The job built its own executable. All five samples in each phase gave the same rounded values.
+The [Windows Server 2022 job](https://github.com/MafiaItachi/Lidless-Windows/actions/runs/52502076257) checked tray registration, simulated tray activation, tested crash recovery and recorded idle memory for the v3.0.4 download. All 23 Rust tests passed. All five samples in each phase gave the same rounded values.
 
 | Idle state | Private working set | Total working set |
 | --- | ---: | ---: |
-| Minimized to tray | 1.24 MiB | 9.43 MiB |
-| Panel visible | 1.60 MiB | 9.78 MiB |
+| Hidden in tray | 1.22 MiB | 9.32 MiB |
+| Panel visible | 1.58 MiB | 9.66 MiB |
 
-The total includes shared pages. This test used no active timer or lid override. Measurements on a laptop can differ. See [the measurement script](./measure.ps1) and [recorded values](./tests/windows-idle.csv).
+The total includes shared pages. This test used no active timer or lid override. Measurements on a laptop can differ. See [the measurement script](./measure.ps1) and [recorded values](./tests/windows-tray-3.0.4.csv).
 
-## Demo and VM measurements
+## Demo and VM measurements from v3.0.3
 
-The [portrait video](./Lidless-Rust-3.0.3-VM.mp4) shows a timer, Settings, automatic theme switching and live memory measurements. It was recorded in QEMU with Wine 10 at 100% scaling. A frame around 11.8 seconds shows a clipped footer during expansion. Native Windows smoothness and physical lid behavior still need verification.
+The screenshots and video predate the **Hide to tray** button. The [portrait video](./Lidless-Rust-3.0.3-VM.mp4) shows a timer, Settings, automatic theme switching and live memory measurements. It was recorded in QEMU with Wine 10 at 100% scaling. A frame around 11.8 seconds shows a clipped footer during expansion. Native Windows smoothness and physical lid behavior still need verification.
 
 | App state | Private resident memory in the VM |
 | --- | ---: |
@@ -52,14 +65,14 @@ The [portrait video](./Lidless-Rust-3.0.3-VM.mp4) shows a timer, Settings, autom
 | Active session with Settings open | 5.03 MiB |
 | Peak during motion | 6.02 MiB |
 
-All 18 Rust tests passed locally. See the [test report](./CHECKS.md), [RAM samples](./memory.csv), [panel measurements](./panel-trace.csv) and [GitHub Actions workflow](./.github/workflows/windows.yml). You can [measure RAM on your PC](#check-ram-on-your-pc) with the included PowerShell script.
+See the [test report](./CHECKS.md), [RAM samples](./memory.csv), [panel measurements](./panel-trace.csv) and [GitHub Actions workflow](./.github/workflows/windows.yml). You can [measure RAM on your PC](#check-ram-on-your-pc) with the included PowerShell script.
 
 ## Install and use
 
 1. If you are running the previous build, stop its session and quit it first. Extract the ZIP to a regular folder and open `Lidless.exe`. The executable is unsigned. Windows may warn that the publisher is unknown. Review the source or build it yourself if unsure.
-2. Open **Settings** and check **Keep awake with lid closed**. It defaults on when Windows reports a lid. Turn this off for ordinary open-lid use. Change it between sessions.
+2. Click the tray cup. Open **Settings** and check **Keep awake with lid closed**. It defaults on when Windows reports a lid. Turn this off for ordinary open-lid use. Change it between sessions.
 3. Click a duration or drag the thumb. The thumb follows your pointer and the highlighted label previews the nearest preset. Release to apply that preset. Press Esc during a drag to cancel it. Selecting another duration starts a new countdown. The top switch starts unlimited mode. **Off** ends the session. Windows can still turn the screen off.
-4. Outside a drag, **Esc** hides the panel. Click the tray cup to reopen it. **Quit Lidless** ends the session and exits. The popover follows your Windows notification area, so the pointer may be on the bottom of the panel. On the first launch it opens centrally.
+4. Outside a drag, **Esc** hides the panel. Click the tray cup to reopen it. **Quit Lidless** ends the session and exits. Windows controls which icons appear beside the clock.
 5. When you no longer need the app, disable **Launch at login**, choose **Off**, confirm normal sleep, and quit before deleting the files.
 
 ## Window motion
@@ -85,7 +98,7 @@ Test with noncritical work on a ventilated desk. There is no hardware heat monit
 
 ## What's included
 
-This release keeps the 2.1 registry keys, shortcuts and recovery record. If you used Launch at login, switch it off in the old copy and enable it in the new folder. The source ZIP contains the portrait recording Lidless-Rust-3.0.3-VM.mp4 at the top level. Use [DOWNLOADS.sha256](./DOWNLOADS.sha256) to verify the Windows ZIP and the demo. [SHA256SUMS.txt](./SHA256SUMS.txt) covers the extracted executable.
+This release keeps the 2.1 registry keys, shortcuts and recovery record. If you used Launch at login, switch it off in the old copy and enable it in the new folder. The source ZIP contains the previous version’s portrait recording Lidless-Rust-3.0.3-VM.mp4 at the top level. Use [DOWNLOADS.sha256](./DOWNLOADS.sha256) to verify the Windows ZIP and the demo. [SHA256SUMS.txt](./SHA256SUMS.txt) covers the extracted executable.
 
 ## Build the Rust source
 
@@ -98,12 +111,14 @@ rustc --edition 2021 --test tests/policy.rs -o unit
 ./unit
 rustc --edition 2021 --test tests/slider.rs -o slider-test
 ./slider-test
+rustc --edition 2021 --test tests/tray.rs -o tray-test
+./tray-test
 rustc --edition 2021 --test tests/transition.rs -o panel-test
 ./panel-test
 bash build.sh
 ```
 
-Cargo.lock pins the Windows bindings. Cargo fetches them on the first build. Compiled Lucide masks and tray icons are included. Run generate.sh only to rebuild the assets with CairoSVG and ImageMagick. For the separate recovery test, build with the simulation feature as shown in .github/workflows/windows.yml. Use the normal build for your laptop. The workflow includes a Windows idle measurement and simulated crash test.
+Cargo.lock pins the Windows bindings. Cargo fetches them on the first build. Compiled Lucide masks and tray icons are included. Run generate.sh only to rebuild the assets with CairoSVG and ImageMagick. For the separate recovery test, build with the simulation feature as shown in .github/workflows/windows.yml. Use the normal build for your laptop. The workflow includes a Windows idle measurement, tray integration checks and a simulated crash test.
 
 ## Check RAM on your PC
 
