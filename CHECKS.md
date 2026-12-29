@@ -1,3 +1,16 @@
+# Lidless 3.0.5 verification
+
+The [v3.0.4 baseline](https://github.com/MafiaItachi/Lidless-Windows/actions/runs/52539915159) reproduced the frozen Keep awake switch on Windows Server 2022. The [additional checks](https://github.com/MafiaItachi/Lidless-Windows/actions/runs/52540313200) logged stale pixels for the slider, Dim and battery guard. The Dim preference changed in the registry while its switch stayed white. The follow-up baseline logged mismatches without failing the job so it could examine the other controls.
+
+The [3.0.5 build and Windows checks](https://github.com/MafiaItachi/Lidless-Windows/actions/runs/52540566947) tested the 84,480-byte x64 executable identified in SHA256SUMS.txt. The panel explicitly submits updated pixels after input and combines pending redraws. The wheel adjusts time over the slider, including fractional input.
+
+- All 24 Rust tests passed, including wheel direction, fractional deltas and limits.
+- The Windows job verified the tray lifecycle and simulated crash recovery. It tested the centered panel and a bottom-tray panel opened with a simulated tray callback.
+- Windows mouse events toggled Keep awake, selected one hour, dragged to four hours, switched off, expanded Settings, toggled Dim and battery guard, collapsed Settings and scrolled to 30 minutes and back to Off. Tests checked the resulting colors on screen, panel height and the saved Dim preference.
+- The runner used open-lid sessions. Physical lid behavior, actual system sleep and hardware-specific touchpad behavior remain untested. See tests/windows-input-3.0.5.csv for idle readings.
+
+---
+
 # Lidless 3.0.4 verification
 
 [Windows CI run](https://github.com/MafiaItachi/Lidless-Windows/actions/runs/52502076257) built the 83,968-byte Windows x64 executable, ran 23 Rust tests and passed the separate simulated crash recovery check. SHA256SUMS.txt identifies the packaged executable.

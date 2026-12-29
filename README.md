@@ -4,10 +4,10 @@
   Keep your PC awake for a set time, while an app runs, or until you switch it off.
 </p>
 <p align="center">
-  <strong>v3.0.4</strong> · Windows 10 &amp; 11 x64 · Rust + Win32 · MIT
+  <strong>v3.0.5</strong> · Windows 10 &amp; 11 x64 · Rust + Win32 · MIT
 </p>
 <p align="center">
-  <a href="https://github.com/MafiaItachi/Lidless-Windows/raw/refs/heads/main/downloads/Lidless-Rust-3.0.4-Windows-x64.zip"><strong>Download for Windows</strong></a>
+  <a href="https://github.com/MafiaItachi/Lidless-Windows/raw/refs/heads/main/downloads/Lidless-Rust-3.0.5-Windows-x64.zip"><strong>Download for Windows</strong></a>
   &nbsp; · &nbsp;
   <a href="./Lidless-Rust-3.0.3-VM.mp4">Watch the v3.0.3 demo</a>
   &nbsp; · &nbsp;
@@ -24,9 +24,11 @@
 
 Press **Esc**, choose **Hide to tray**, click outside the panel or use **Alt+F4** to hide it without ending your session. **Quit Lidless** stops the session and exits.
 
+**Upgrading from v3.0.4?** Choose **Quit Lidless** in the old copy first. Hiding it leaves the old version running. Extract the new ZIP, start the new executable and check **Settings → About** for **3.0.5**.
+
 ### Timers and controls
 
-Lidless runs in the notification area. Drag the slider to preview a duration, then release to start it. The panel slides in from the tray and Settings expands in place. Auto appearance follows your Windows theme.
+Lidless runs in the notification area. Click a preset, or drag the slider and release to start the timer. Scroll up or down over the slider to move one preset per wheel notch. Scrolling to **Off** ends the session. The panel slides in from the tray and Settings expands in place. Auto appearance follows your Windows theme.
 
 - **Timers** include 30 minutes, 1, 2, 4 or 8 hours, and unlimited mode.
 - **Watch an app** keeps the computer awake until the selected process exits.
@@ -36,7 +38,7 @@ Lidless runs in the notification area. Drag the slider to preview a duration, th
 > [!IMPORTANT]
 > The lid option can change the active power plan on battery and AC. For a normal open-lid timer, turn off **Keep awake with lid closed** before starting. Stop the session and confirm sleep or shutdown before putting a laptop in a bag. See [power settings and recovery](#power-settings-and-recovery).
 
-## Tray startup in v3.0.4
+## Tray startup
 
 * Windows sometimes starts tray apps before Explorer is ready. If registration fails, Lidless retries after 0.5, 1 and 2 seconds, then at increasing intervals up to 30 seconds. The retry timer stops after success.
 * If the tray remains unavailable, Lidless shows a fallback panel and enables a taskbar button. An unresolved power recovery issue also opens the panel.
@@ -45,14 +47,16 @@ Lidless runs in the notification area. Drag the slider to preview a duration, th
 
 ## Windows test results
 
-The [Windows Server 2022 job](https://github.com/MafiaItachi/Lidless-Windows/actions/runs/52502076257) checked tray registration, simulated tray activation, tested crash recovery and recorded idle memory for the v3.0.4 download. All 23 Rust tests passed. All five samples in each phase gave the same rounded values.
+The [v3.0.5 Windows Server 2022 run](https://github.com/MafiaItachi/Lidless-Windows/actions/runs/52540566947) checked tray registration, simulated crash recovery and input in the centered and bottom-tray panels. It used Windows mouse events, sampled the pixels after each action and checked that the Dim setting was saved. All 24 Rust tests passed.
+
+Median memory across five idle samples per state was as follows.
 
 | Idle state | Private working set | Total working set |
 | --- | ---: | ---: |
-| Hidden in tray | 1.22 MiB | 9.32 MiB |
-| Panel visible | 1.58 MiB | 9.66 MiB |
+| Hidden in tray | 1.22 MiB | 9.64 MiB |
+| Panel visible | 1.57 MiB | 9.99 MiB |
 
-The total includes shared pages. This test used no active timer or lid override. Measurements on a laptop can differ. See [the measurement script](./measure.ps1) and [recorded values](./tests/windows-tray-3.0.4.csv).
+The total includes shared pages. The memory test used no active timer or lid override. Measurements on a laptop can differ. See [the measurement script](./measure.ps1) and [recorded values](./tests/windows-input-3.0.5.csv).
 
 ## Demo and VM measurements from v3.0.3
 
