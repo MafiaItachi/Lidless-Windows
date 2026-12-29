@@ -79,7 +79,7 @@ impl App {
                 top: self.y(126),
                 bottom: self.y(153),
             };
-            InvalidateRect(self.h, &dirty, 0);
+            self.request_frame(dirty);
         }
     }
     pub(super) unsafe fn release_slider(&self, x: i32) {

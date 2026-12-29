@@ -44,6 +44,7 @@ mod tray;
 mod ui;
 const NAME: PCWSTR = w!("Lidless for Windows");
 const CLASS: PCWSTR = w!("LidlessWinPanel1");
+const REFRESH: u32 = WM_APP + 5;
 const TRAY: u32 = WM_APP + 1;
 const OPEN: u32 = WM_APP + 2;
 const EXIT_APP: u32 = WM_APP + 3;
@@ -254,6 +255,8 @@ struct App {
     over: Cell<i32>,
     focus: Cell<i32>,
     press: Cell<i32>,
+    wheel: Cell<i32>,
+    pending: Cell<Option<RECT>>,
     drag: Cell<Option<slider::Drag>>,
     motion: Cell<Option<slider::Slide>>,
     deadline: Cell<u64>,
@@ -318,6 +321,8 @@ impl App {
             over: (-1).into(),
             focus: (-1).into(),
             press: (-1).into(),
+            wheel: 0.into(),
+            pending: Cell::new(None),
             drag: Cell::new(None),
             motion: Cell::new(None),
             deadline: 0.into(),
@@ -426,9 +431,6 @@ impl App {
                 self.open();
             }
         }
-    }
-    unsafe fn update(&self) {
-        InvalidateRect(self.h, null(), 0);
     }
     unsafe fn alert(&self, s: PCWSTR) {
         MessageBoxW(self.h, s, NAME, MB_ICONWARNING);
@@ -563,6 +565,7 @@ impl App {
         self.schedule()
     }
     unsafe fn hide(&self) {
+        self.wheel.set(0);
         // Verify the shell still has the icon before hiding our only window.
         self.notify(NIM_MODIFY);
         if !self.tray.get() {

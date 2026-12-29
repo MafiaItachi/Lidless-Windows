@@ -148,7 +148,7 @@ impl App {
         self.begin(h)
     }
     unsafe fn about(&self) {
-        MessageBoxW(self.h,w!("Lidless for Windows  •  3.0.4 Rust\n\nChoose a duration to start. Off restores your prior settings. The switch starts an unlimited session. Esc hides the panel.\n\nThe lid option temporarily changes both AC and battery lid actions. Stop before packing your laptop. Battery guard resets to on at launch.\n\nWatching an app follows its process. Dimming is a temporary overlay on single-monitor systems.\n\nBased on Lidless by Anuj Kumar. Icons by Lucide."),NAME,MB_ICONINFORMATION);
+        MessageBoxW(self.h,w!("Lidless for Windows  •  3.0.5 Rust\n\nChoose a duration to start. Off restores your prior settings. The switch starts an unlimited session. Esc hides the panel.\n\nThe lid option temporarily changes both AC and battery lid actions. Stop before packing your laptop. Battery guard resets to on at launch.\n\nWatching an app follows its process. Dimming is a temporary overlay on single-monitor systems.\n\nBased on Lidless by Anuj Kumar. Icons by Lucide."),NAME,MB_ICONINFORMATION);
     }
     unsafe fn menu(&self, p: POINT) {
         let m = CreatePopupMenu();
@@ -324,6 +324,21 @@ pub unsafe extern "system" fn callback(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
     match msg {
         WM_ERASEBKGND => return 1,
         WM_PAINT => a.paint(),
+        REFRESH => a.flush_frame(),
+        WM_MOUSEWHEEL => {
+            if !a.busy.get() && a.press.get() < 0 && a.visible()
+                && ScreenToClient(h, &mut p) != 0 && a.hit(p) == SLIDER
+            {
+                let current = a.sel.get();
+                let (target, rest) = slider::wheel(current, a.wheel.get(), (wp >> 16) as i16);
+                a.wheel.set(rest);
+                if target != current {
+                    a.step_slider(target);
+                }
+            } else {
+                a.wheel.set(0);
+            }
+        }
         WM_MOUSEMOVE => {
             let i = a.hit(p);
             if a.press.get() == SLIDER {
@@ -347,8 +362,12 @@ pub unsafe extern "system" fn callback(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 if i >= 0 { IDC_HAND } else { IDC_ARROW },
             ));
         }
-        WM_MOUSELEAVE => a.row(a.over.replace(-1)),
+        WM_MOUSELEAVE => {
+            a.wheel.set(0);
+            a.row(a.over.replace(-1));
+        }
         WM_LBUTTONDOWN => {
+            a.wheel.set(0);
             let i = a.hit(p);
             if i != SETTINGS && (p.y < a.y(182) || a.appearing()) {
                 a.finish_panel();

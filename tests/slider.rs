@@ -65,3 +65,13 @@ fn interrupted_glide_starts_here() {
     assert_eq!(r.sample(60).0, p);
     assert_eq!(r.sample(1200), (Position::preset(1), true));
 }
+
+#[test]
+fn wheel_tracks_fractions_direction_and_limits() {
+    assert_eq!(wheel(0, 0, 60), (0, 60));
+    assert_eq!(wheel(0, 60, 60), (1, 0));
+    assert_eq!(wheel(1, 45, -45), (1, 0));
+    assert_eq!(wheel(4, -90, -160), (2, -10));
+    assert_eq!(wheel(0, 0, -120), (0, 0));
+    assert_eq!(wheel(5, 0, 360), (6, 0));
+}

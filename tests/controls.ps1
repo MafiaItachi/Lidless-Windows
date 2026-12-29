@@ -1,5 +1,6 @@
 # Integration test for a disposable, interactive Windows CI desktop.
 # Only exercise open-lid operation. Never apply a physical lid policy.
+param([switch]$Tray)
 $ErrorActionPreference='Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'Run on an isolated GitHub Windows runner' }
 Add-Type -TypeDefinition @'
@@ -27,11 +28,18 @@ public static class Controls {
     [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dc,int x,int y,int w,int h,IntPtr src,int sx,int sy,uint op);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
     [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int n);
+    public static int offset;
+    public static void OpenTray(){
+        offset=-10;
+        if(!SetCursorPos(GetSystemMetrics(0)-80,GetSystemMetrics(1)-10))throw new Exception("Cursor unavailable");
+        if(!PostMessage(h,0x8001,(IntPtr)1,(IntPtr)0x202))throw new Exception("Tray activation failed");
+    }
     public static IntPtr h;
     public static Rect Box() {Rect r; if(!GetWindowRect(h,out r))throw new Exception("Panel missing");return r;}
     public static Point Pt(int x,int y) {
         Rect r=Box(); double z=(r.r-r.x)/342.0;
-        return new Point{x=r.x+(int)Math.Round(x*z),y=r.y+(int)Math.Round(y*z)};
+        return new Point{x=r.x+(int)Math.Round(x*z),y=r.y+(int)Math.Round((y+offset)*z)};
     }
     public static void Move(int x,int y){
         var p=Pt(x,y);
@@ -66,21 +74,21 @@ function Assert-Blue($x,$y,$on,$step) {
     $c=[Controls]::Pixel($x,$y)
     $blue=(($c -shr 16) -band 255) - ($c -band 255) -gt 90
     Write-Host ("Control {0} at {1},{2} BGR={3:X6} blue={4}" -f $step,$x,$y,$c,$blue)
-    if ($blue -ne $on) { Write-Host "Incorrect visible state at $step" }
+    if ($blue -ne $on) { throw "Incorrect visible state at $step" }
 }
 $reg='HKCU:\Software\LidlessWin'
 New-Item -Path $reg -Force | Out-Null
 Set-ItemProperty $reg Lid 0 -Type DWord
 Set-ItemProperty $reg Dim 0 -Type DWord
 $exe=Join-Path (Split-Path $PSScriptRoot) 'Lidless.exe'
-$p=Start-Process -FilePath $exe -ArgumentList '--show' -PassThru
+$p=Start-Process -FilePath $exe -ArgumentList $(if ($Tray) {'--tray'} else {'--show'}) -PassThru
 try {
     Start-Sleep -Seconds 2
     [Controls]::h=[Controls]::FindWindow('LidlessWinPanel1','Lidless for Windows')
+    if ($Tray) { [Controls]::OpenTray(); Start-Sleep -Seconds 1 }
     if (![Controls]::IsWindowVisible([Controls]::h)) { throw 'Missing panel' }
     $b=[Controls]::Box()
     Write-Host "Window $($b.x),$($b.y) to $($b.r),$($b.b)"
-    foreach ($y in 46,56,66,76,139,163,202) { Write-Host ("Sample $y " + ((270,276,282,289,300,312,316 | ForEach-Object { "{0:X6}" -f [Controls]::Pixel($_,$y) }) -join " ")) }
     Assert-Blue 282 56 $false 'initial'
     [Controls]::Click(295,56)
     Assert-Blue 282 56 $true 'switch on'

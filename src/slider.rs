@@ -79,3 +79,9 @@ impl Slide {
         )
     }
 }
+
+// A Windows wheel notch is 120 units. Preserve fractional trackpad input.
+pub fn wheel(preset: i32, remainder: i32, delta: i16) -> (i32, i32) {
+    let total = remainder + i32::from(delta);
+    ((preset + total / 120).clamp(0, 6), total % 120)
+}

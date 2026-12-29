@@ -452,7 +452,40 @@ impl App {
         }
     }
     pub(super) unsafe fn redraw(&self, x: i32, y: i32, r: i32, b: i32) {
-        InvalidateRect(self.h, &self.bounds(x, y, r, b), 0);
+        self.request_frame(self.bounds(x, y, r, b));
+    }
+    pub(super) unsafe fn update(&self) {
+        self.request_frame(RECT {
+            left: 0,
+            top: 0,
+            right: self.z(WIDTH),
+            bottom: self.z(BASE + self.more()),
+        });
+    }
+    // Windows owns the on-screen copy of this layered window. Queue an
+    // explicit submission instead of waiting for a WM_PAINT invalidation.
+    pub(super) unsafe fn request_frame(&self, mut area: RECT) {
+        if !self.visible() || self.panel.get().is_some() {
+            // Opening and finishing a transition both refresh the entire panel.
+            return;
+        }
+        if let Some(old) = self.pending.get() {
+            area.left = area.left.min(old.left);
+            area.top = area.top.min(old.top);
+            area.right = area.right.max(old.right);
+            area.bottom = area.bottom.max(old.bottom);
+            self.pending.set(Some(area));
+        } else {
+            self.pending.set(Some(area));
+            if PostMessageW(self.h, REFRESH, 0, 0) == 0 {
+                self.flush_frame();
+            }
+        }
+    }
+    pub(super) unsafe fn flush_frame(&self) {
+        if let Some(area) = self.pending.take() {
+            self.draw_frame(area);
+        }
     }
     pub(super) unsafe fn row(&self, i: i32) {
         if i >= SETTINGS && self.enabled(i) {
@@ -467,15 +500,22 @@ impl App {
     pub(super) unsafe fn paint(&self) {
         let mut ps = zeroed();
         BeginPaint(self.h, &mut ps);
+        EndPaint(self.h, &ps);
+        self.draw_frame(ps.rcPaint);
+    }
+    unsafe fn draw_frame(&self, mut area: RECT) {
         if !self.layout_busy.get() && self.visible() && self.panel.get().is_none() {
             if let Some(f) = self.surface.take() {
-                if f.raster(self, ps.rcPaint) {
-                    f.present(self, ps.rcPaint, null());
+                area.left = area.left.max(0);
+                area.top = area.top.max(0);
+                area.right = area.right.min(f.size.cx);
+                area.bottom = area.bottom.min(f.size.cy);
+                if area.left < area.right && area.top < area.bottom && f.raster(self, area) {
+                    f.present(self, area, null());
                 }
                 self.surface.set(Some(f));
             }
         }
-        EndPaint(self.h, &ps);
     }
 }
 // Exactly one top-down BGRA bitmap while the panel is shown. A size

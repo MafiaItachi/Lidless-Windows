@@ -117,7 +117,7 @@ bind!(
     fn GetWindowLongPtrW(a0: HWND, a1: WINDOW_LONG_PTR_INDEX) -> isize;
     fn GetWindowTextW(a0: HWND, a1: PWSTR, a2: i32) -> i32;
     fn GetWindowThreadProcessId(a0: HWND, a1: *mut u32) -> u32;
-    fn InvalidateRect(a0: HWND, a1: *const RECT, a2: BOOL) -> BOOL;
+    fn ScreenToClient(a0: HWND, a1: *mut POINT) -> BOOL;
     fn IsIconic(a0: HWND) -> BOOL;
     fn IsWindowVisible(a0: HWND) -> BOOL;
     fn KillTimer(a0: HWND, a1: usize) -> BOOL;
