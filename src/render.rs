@@ -16,8 +16,8 @@ pub(super) struct Panel {
 const WIDTH: i32 = 342;
 const BASE: i32 = 273;
 const MORE: i32 = 338;
-const ROWS: [i32; 14] = [
-    53, 141, 202, 246, 283, 315, 347, 379, 411, 443, 475, 507, 540, 244,
+const ROWS: [i32; 15] = [
+    53, 141, 202, 246, 283, 315, 347, 379, 411, 443, 475, 507, 540, 244, 244,
 ];
 macro_rules! mask {
     ($name:literal) => {
@@ -42,11 +42,11 @@ impl App {
         }
     }
     pub(super) fn center(&self, i: i32) -> i32 {
-        ROWS[i as usize] + if i == QUIT { self.more() } else { 0 }
+        ROWS[i as usize] + if i == QUIT || i == HIDE_PANEL { self.more() } else { 0 }
     }
     pub(super) fn enabled(&self, i: i32) -> bool {
         match i {
-            QUIT | SETTINGS | TOGGLE => true,
+            QUIT | HIDE_PANEL | SETTINGS | TOGGLE => true,
             SLIDER => !self.dirty.get(),
             WATCH if self.dirty.get() => false,
             LID if self.active.get() => false,
@@ -81,8 +81,10 @@ impl App {
                 }
             }
             _ if (222 + self.more()..BASE + self.more()).contains(&y) => {
-                if x >= 208 {
+                if x >= 224 {
                     QUIT
+                } else if x >= 126 {
+                    HIDE_PANEL
                 } else if self.expanded.get() {
                     SHORTCUT
                 } else {
@@ -1229,7 +1231,7 @@ impl Canvas<'_> {
         self.text(
             24,
             y,
-            185,
+            101,
             14,
             400,
             c.muted,
@@ -1241,9 +1243,19 @@ impl Canvas<'_> {
             0,
         );
         self.text(
-            210,
+            127,
             y,
-            108,
+            96,
+            14,
+            500,
+            if self.highlight(HIDE_PANEL) { c.accent } else { c.muted },
+            w!("Hide to tray"),
+            DT_CENTER,
+        );
+        self.text(
+            225,
+            y,
+            93,
             15,
             400,
             if self.highlight(QUIT) {

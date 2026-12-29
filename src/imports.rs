@@ -3,7 +3,7 @@ use api::{
     CreateFontW, CreatePolygonRgn, CreatePopupMenu, CreateRoundRectRgn, CreateWindowExW,
     DefWindowProcW, DeleteDC, DeleteObject, DestroyMenu, DestroyWindow, DispatchMessageW,
     DrawTextW, EndPaint, EnumWindows, FillRect, FindWindowW, GdiFlush, GetCursorPos,
-    GetDpiForWindow, GetKeyState, GetMonitorInfoW, GetShellWindow, GetStockObject,
+    GetDpiForWindow, GetForegroundWindow, GetKeyState, GetMonitorInfoW, GetShellWindow, GetStockObject,
     GetSystemMetrics, GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextW,
     GetWindowThreadProcessId, IntersectClipRect, InvalidateRect, IsIconic, IsWindowVisible,
     KillTimer, LoadCursorW, LoadIconW, MessageBeep, MessageBoxW, MonitorFromPoint,

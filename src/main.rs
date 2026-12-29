@@ -40,11 +40,14 @@ mod interaction;
 mod render;
 mod slider;
 mod transition;
+mod tray;
 mod ui;
 const NAME: PCWSTR = w!("Lidless for Windows");
 const CLASS: PCWSTR = w!("LidlessWinPanel1");
 const TRAY: u32 = WM_APP + 1;
 const OPEN: u32 = WM_APP + 2;
+const EXIT_APP: u32 = WM_APP + 3;
+const RETRY_ICON: usize = 4;
 const PERSONAL: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
 const RUN: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 const KEYS: [PCWSTR; 4] = [
@@ -66,7 +69,8 @@ const DIM: i32 = 9;
 const LID: i32 = 10;
 const THEME: i32 = 11;
 const ABOUT: i32 = 12;
-const QUIT: i32 = 13;
+const HIDE_PANEL: i32 = 13;
+const QUIT: i32 = 14;
 const FOREVER: i32 = 6;
 
 struct Text<const N: usize>([u16; N], usize);
@@ -228,7 +232,9 @@ pub unsafe extern "system" fn entry() -> ! {
     if !api::load_ui() {
         ExitProcess(5)
     }
-    ExitProcess(run(a.iter().copied().eq("--tray".encode_utf16())))
+    let show = a.iter().copied().eq("--show".encode_utf16());
+    let startup = a.iter().copied().eq("--tray".encode_utf16());
+    ExitProcess(run(show, startup))
 }
 // A single UI thread owns App. Cell keeps short state changes independent
 // even when Win32 synchronously sends another message during a call.
@@ -238,6 +244,9 @@ struct App {
     taskbar: u32,
     cups: [HICON; 2],
     tray: Cell<bool>,
+    failures: Cell<u8>,
+    fallback: Cell<bool>,
+    in_menu: Cell<bool>,
     active: Cell<bool>,
     dirty: Cell<bool>,
     busy: Cell<bool>,
@@ -299,6 +308,9 @@ impl App {
             taskbar: RegisterWindowMessageW(w!("TaskbarCreated")),
             cups: [LoadIconW(inst, 2 as PCWSTR), LoadIconW(inst, 3 as PCWSTR)],
             tray: false.into(),
+            failures: 0.into(),
+            fallback: false.into(),
+            in_menu: false.into(),
             active: false.into(),
             dirty: dirty.into(),
             busy: false.into(),
@@ -361,12 +373,58 @@ impl App {
         let shell = Module::system(w!("shell32.dll"));
         let sent = if let Some(p) = shell.symbol(b"Shell_NotifyIconW\0") {
             let f: unsafe extern "system" fn(u32, *const NOTIFYICONDATAW) -> BOOL = transmute(p);
-            f(op, &n) != 0
+            if op == NIM_DELETE {
+                f(NIM_DELETE, &n) != 0
+            } else {
+                if n.hIcon.is_null() {
+                    n.hIcon = LoadIconW(null_mut(), IDI_APPLICATION);
+                }
+                tray::register(op == NIM_MODIFY, |modify| {
+                    f(if modify { NIM_MODIFY } else { NIM_ADD }, &n) != 0
+                })
+            }
         } else {
             false
         };
-        if op == NIM_ADD {
-            self.tray.set(sent)
+        if op == NIM_DELETE {
+            KillTimer(self.h, RETRY_ICON);
+            self.tray.set(false);
+            return;
+        }
+        self.tray.set(sent);
+        if sent {
+            if self.failures.replace(0) != 0 {
+                KillTimer(self.h, RETRY_ICON);
+            }
+            if self.fallback.replace(false) {
+                self.taskbar_button(false);
+                if IsIconic(self.h) != 0 {
+                    self.hide();
+                }
+            }
+        } else {
+            let prior = self.failures.get();
+            self.failures.set(prior.saturating_add(1));
+            let armed = SetTimer(self.h, RETRY_ICON, tray::retry_ms(prior), None) != 0;
+            // Give the shell a chance to finish starting at sign-in. A
+            // persistent failure must never leave the user with no way in.
+            if !armed || prior >= 3 {
+                self.ensure_fallback();
+            }
+        }
+    }
+    unsafe fn taskbar_button(&self, enabled: bool) {
+        let old = GetWindowLongPtrW(self.h, GWL_EXSTYLE);
+        let style = if enabled { WS_EX_APPWINDOW } else { WS_EX_TOOLWINDOW };
+        let mask = (WS_EX_APPWINDOW | WS_EX_TOOLWINDOW) as isize;
+        SetWindowLongPtrW(self.h, GWL_EXSTYLE, (old & !mask) | style as isize);
+    }
+    unsafe fn ensure_fallback(&self) {
+        if !self.fallback.replace(true) {
+            self.taskbar_button(true);
+            if IsWindowVisible(self.h) == 0 {
+                self.open();
+            }
         }
     }
     unsafe fn update(&self) {
@@ -505,6 +563,11 @@ impl App {
         self.schedule()
     }
     unsafe fn hide(&self) {
+        // Verify the shell still has the icon before hiding our only window.
+        self.notify(NIM_MODIFY);
+        if !self.tray.get() {
+            self.ensure_fallback();
+        }
         self.stop_panel();
         self.cancel_slider();
         ShowWindow(
@@ -671,10 +734,12 @@ impl App {
         self.schedule()
     }
 }
-unsafe fn run(tray: bool) -> u32 {
+unsafe fn run(show: bool, startup: bool) -> u32 {
     let other = FindWindowW(CLASS, null());
     if !other.is_null() {
-        PostMessageW(other, OPEN, 0, 0);
+        if !startup {
+            PostMessageW(other, OPEN, 0, 0);
+        }
         return 0;
     }
     let mutex = lock();
@@ -714,10 +779,7 @@ unsafe fn run(tray: bool) -> u32 {
     a.bind(registry(KEY, w!("Shortcut"), 0) as usize % 4);
     a.follow();
     a.notify(NIM_ADD);
-    if !a.tray.get() {
-        SetWindowLongPtrW(h, GWL_EXSTYLE, (WS_EX_APPWINDOW | WS_EX_LAYERED) as isize);
-    }
-    if !tray || !a.tray.get() || a.dirty.get() {
+    if tray::show_on_launch(show, a.dirty.get()) {
         a.open()
     } else {
         priority(true)

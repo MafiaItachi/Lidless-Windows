@@ -13,7 +13,7 @@ public static class Panel {
   public static extern bool IsWindowVisible(IntPtr window);
 }
 '@
-$proc = Start-Process -FilePath (Join-Path $PSScriptRoot 'Lidless.exe') -PassThru
+$proc = Start-Process -FilePath (Join-Path $PSScriptRoot 'Lidless.exe') -ArgumentList '--show' -PassThru
 $panel = [IntPtr]::Zero
 try {
     for ($i=0; $i -lt 50; $i++) {
@@ -51,7 +51,7 @@ try {
     $samples | Export-Csv -Path (Join-Path $PSScriptRoot 'memory-windows.csv') -NoTypeInformation
 } finally {
     if ($panel -ne [IntPtr]::Zero) {
-        [void][Panel]::PostMessage($panel,0x10,[IntPtr]0,[IntPtr]0)
+        [void][Panel]::PostMessage($panel,0x8003,[IntPtr]0,[IntPtr]0)
     }
     if (!$proc.WaitForExit(5000)) { throw 'The idle app did not close' }
 }

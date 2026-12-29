@@ -1,4 +1,5 @@
 use super::*;
+const DISMISS: u32 = WM_APP + 4;
 use windows_sys::Win32::UI::Controls::WM_MOUSELEAVE;
 struct Apps {
     menu: HMENU,
@@ -90,6 +91,7 @@ impl App {
         self.update()
     }
     unsafe fn popup(&self, m: HMENU, p: POINT, flags: u32) -> i32 {
+        self.in_menu.set(true);
         let n = TrackPopupMenu(
             m,
             TPM_RETURNCMD | TPM_NONOTIFY | flags,
@@ -99,6 +101,7 @@ impl App {
             self.h,
             null(),
         );
+        self.in_menu.set(false);
         DestroyMenu(m);
         n
     }
@@ -145,7 +148,7 @@ impl App {
         self.begin(h)
     }
     unsafe fn about(&self) {
-        MessageBoxW(self.h,w!("Lidless for Windows  •  3.0.3 Rust\n\nChoose a duration to start. Off restores your prior settings. The switch starts an unlimited session. Esc hides the panel.\n\nThe lid option temporarily changes both AC and battery lid actions. Stop before packing your laptop. Battery guard resets to on at launch.\n\nWatching an app follows its process. Dimming is a temporary overlay on single-monitor systems.\n\nBased on Lidless by Anuj Kumar. Icons by Lucide."),NAME,MB_ICONINFORMATION);
+        MessageBoxW(self.h,w!("Lidless for Windows  •  3.0.4 Rust\n\nChoose a duration to start. Off restores your prior settings. The switch starts an unlimited session. Esc hides the panel.\n\nThe lid option temporarily changes both AC and battery lid actions. Stop before packing your laptop. Battery guard resets to on at launch.\n\nWatching an app follows its process. Dimming is a temporary overlay on single-monitor systems.\n\nBased on Lidless by Anuj Kumar. Icons by Lucide."),NAME,MB_ICONINFORMATION);
     }
     unsafe fn menu(&self, p: POINT) {
         let m = CreatePopupMenu();
@@ -181,7 +184,7 @@ impl App {
             3 => self.login_toggle(),
             4 => self.about(),
             5 => {
-                PostMessageW(self.h, WM_CLOSE, 0, 0);
+                PostMessageW(self.h, EXIT_APP, 0, 0);
             }
             _ => (),
         }
@@ -253,8 +256,12 @@ impl App {
                 }
             }
             ABOUT => self.about(),
+            HIDE_PANEL => {
+                self.hide();
+                return;
+            }
             QUIT => {
-                PostMessageW(self.h, WM_CLOSE, 0, 0);
+                PostMessageW(self.h, EXIT_APP, 0, 0);
                 return;
             }
             _ => (),
@@ -280,7 +287,7 @@ impl App {
                     1
                 };
                 loop {
-                    self.focus.set((self.focus.get() + 14 + d) % 14);
+                    self.focus.set((self.focus.get() + QUIT + 1 + d) % (QUIT + 1));
                     if self.enabled(self.focus.get()) {
                         break;
                     }
@@ -308,9 +315,6 @@ pub unsafe extern "system" fn callback(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
     let a = &*ptr;
     if a.taskbar != 0 && msg == a.taskbar {
         a.notify(NIM_ADD);
-        if !a.tray.get() {
-            a.open()
-        }
         return 0;
     }
     let mut p = POINT {
@@ -402,6 +406,8 @@ pub unsafe extern "system" fn callback(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 a.tick_motion()
             } else if wp == 3 {
                 a.tick_panel()
+            } else if wp == RETRY_ICON && a.failures.get() != 0 {
+                a.notify(NIM_ADD)
             }
         }
         WM_POWERBROADCAST => {
@@ -435,8 +441,29 @@ pub unsafe extern "system" fn callback(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 a.layout();
             }
         }
-        OPEN => a.open(),
-        TRAY => match lp as u32 {
+        OPEN => {
+            a.notify(NIM_MODIFY);
+            a.open()
+        }
+        WM_ACTIVATE if wp & 0xffff == 0 => {
+            // Do not dismiss for our own dialogs and popup menus.
+            let mut owner = 0;
+            if lp != 0 {
+                GetWindowThreadProcessId(lp as HWND, &mut owner);
+            }
+            if owner != GetCurrentProcessId() && a.visible() && a.tray.get()
+                && !a.in_menu.get() && !a.busy.get() && !a.dirty.get() {
+                PostMessageW(h, DISMISS, 0, 0);
+            }
+            return DefWindowProcW(h, msg, wp, lp);
+        }
+        DISMISS => {
+            if a.visible() && a.tray.get() && !a.in_menu.get() && !a.busy.get()
+                && GetForegroundWindow() != h && !a.dirty.get() {
+                a.hide();
+            }
+        }
+        TRAY if wp == 1 => match lp as u32 {
             WM_LBUTTONUP => {
                 if a.visible() {
                     a.hide()
@@ -462,6 +489,11 @@ pub unsafe extern "system" fn callback(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             }
         }
         WM_CLOSE => {
+            if !a.busy.get() && a.visible() {
+                a.hide();
+            }
+        }
+        EXIT_APP => {
             if a.busy.get() {
                 return 0;
             }

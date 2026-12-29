@@ -109,6 +109,7 @@ bind!(
     fn GetDpiForWindow(a0: HWND) -> u32;
     fn GetKeyState(a0: i32) -> i16;
     fn GetMonitorInfoW(a0: HMONITOR, a1: *mut MONITORINFO) -> BOOL;
+    fn GetForegroundWindow() -> HWND;
     fn GetShellWindow() -> HWND;
     fn GetSystemMetrics(a0: SYSTEM_METRICS_INDEX) -> i32;
     fn GetWindowRect(h: HWND, rect: *mut RECT) -> BOOL;
