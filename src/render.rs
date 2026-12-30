@@ -564,7 +564,15 @@ impl Surface {
         }
         IntersectClipRect(self.dc, r.left, r.top, r.right, r.bottom);
         let c = if a.night.get() { DARK } else { LIGHT };
-        let canvas = Canvas { a, dc: self.dc, c, surface: self, clip: r };
+        // Reuse a single temporary text line across labels. No extra
+        // surface during thumb motion or while the panel is idle.
+        let motion = r.top >= a.y(126) && r.bottom <= a.y(153);
+        let line = if motion || a.scale.get() >= 192 {
+            None
+        } else {
+            Surface::new((a.z(294) + 1) * 3, (a.z(26) + 1) * 3)
+        };
+        let canvas = Canvas { a, dc: self.dc, c, surface: self, clip: r, line };
         canvas.draw(r);
         RestoreDC(self.dc, saved);
         GdiFlush();
@@ -776,6 +784,7 @@ struct Canvas<'a> {
     c: Colors,
     surface: &'a Surface,
     clip: RECT,
+    line: Option<Surface>,
 }
 impl Canvas<'_> {
     // Paint directly into the existing top-down DIB. Every software draw
@@ -869,34 +878,56 @@ impl Canvas<'_> {
         text: PCWSTR,
         align: u32,
     ) {
-        let f = CreateFontW(
-            -self.a.z(size),
-            0,
-            0,
-            0,
-            weight,
-            0,
-            0,
-            0,
-            DEFAULT_CHARSET as u32,
-            0,
-            0,
-            ANTIALIASED_QUALITY as u32,
-            FF_SWISS as u32,
-            if weight >= 600 { w!("Segoe UI Semibold") } else { w!("Segoe UI") },
+        let rect = self.a.bounds(x, y - 13, x + width, y + 13);
+        if RectVisible(self.dc, &rect) == 0 { return; }
+        let w = (rect.right - rect.left) * 3;
+        let h = (rect.bottom - rect.top) * 3;
+        let line = self.line.as_ref().filter(|f| w <= f.size.cx && h <= f.size.cy);
+        let (dc, mut r, height) = if let Some(f) = line {
+            let bounds = RECT { left: 0, top: 0, right: w, bottom: h };
+            FillRect(f.dc, &bounds, GetStockObject(BLACK_BRUSH));
+            SetBkMode(f.dc, TRANSPARENT as i32);
+            SetTextColor(f.dc, 0xffffff);
+            (f.dc, bounds, self.a.z(size * 3))
+        } else {
+            SetTextColor(self.dc, col);
+            (self.dc, rect, self.a.z(size))
+        };
+        let font = CreateFontW(
+            -height, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET as u32, 0, 0,
+            ANTIALIASED_QUALITY as u32, FF_SWISS as u32,
+            if weight == 600 { w!("Segoe UI Semibold") } else { w!("Segoe UI") },
         );
-        let old = SelectObject(self.dc, f);
-        SetTextColor(self.dc, col);
-        let mut r = self.a.bounds(x, y - 13, x + width, y + 13);
+        let old = SelectObject(dc, font);
         DrawTextW(
-            self.dc,
-            text,
-            -1,
-            &mut r,
+            dc, text, -1, &mut r,
             DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX | align,
         );
-        SelectObject(self.dc, old);
-        DeleteObject(f);
+        SelectObject(dc, old);
+        DeleteObject(font);
+        if let Some(f) = line {
+            // Average a 3 x 3 glyph mask into each destination pixel.
+            // This keeps small letters independent of RGB stripe order.
+            GdiFlush();
+            let ink = col.swap_bytes() >> 8;
+            let stride = f.size.cx as usize;
+            for py in rect.top.max(self.clip.top)..rect.bottom.min(self.clip.bottom) {
+                let src = f.bits.add((py - rect.top) as usize * 3 * stride);
+                let dst = self.surface.bits.add((py * self.surface.size.cx) as usize);
+                for px in rect.left.max(self.clip.left)..rect.right.min(self.clip.right) {
+                    let base = src.add((px - rect.left) as usize * 3);
+                    let mut total = 0;
+                    for sy in 0..3 {
+                        let row = base.add(sy * stride);
+                        total += (*row & 255) + (*row.add(1) & 255) + (*row.add(2) & 255);
+                    }
+                    if total > 0 {
+                        let pixel = dst.add(px as usize);
+                        *pixel = mix(*pixel, ink, (total + 4) / 9);
+                    }
+                }
+            }
+        }
     }
     unsafe fn icon(&self, x: i32, y: i32, size: i32, mask: &[u8; 1024], ink: u32, paper: u32) {
         let n = self.a.z(size);
@@ -1124,7 +1155,7 @@ impl Canvas<'_> {
                 54,
                 if i == BATTERY { y - 8 } else { y },
                 218,
-                15,
+                16,
                 400,
                 if a.enabled(i) { c.fg } else { c.muted },
                 names[j],
@@ -1228,7 +1259,7 @@ impl Canvas<'_> {
                 43,
                 234,
                 20,
-                600,
+                700,
                 c.fg,
                 if a.dirty.get() {
                     w!("Check lid settings")
@@ -1286,7 +1317,7 @@ impl Canvas<'_> {
             127,
             y,
             96,
-            13,
+            14,
             400,
             if self.highlight(HIDE_PANEL) { c.accent } else { c.muted },
             w!("Hide to tray"),
