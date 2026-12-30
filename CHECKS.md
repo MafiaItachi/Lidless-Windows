@@ -1,3 +1,14 @@
+# Lidless 3.0.6 verification
+
+The [Windows build and desktop checks](https://github.com/MafiaItachi/Lidless-Windows/actions/runs/52676733253) tested the 85,504-byte x64 executable identified in SHA256SUMS.txt. The [previous build](https://github.com/MafiaItachi/Lidless-Windows/actions/runs/52676003718) provided the visual baseline.
+
+- All 26 Rust tests passed. New tests cover edge symmetry, antialiasing and border coverage from 96 to 240 DPI.
+- The Windows Server 2022 runner checked tray registration and simulated crash recovery. It launched the light panel in the center and the dark panel at the bottom tray. In both it checked the main switch, preset selection, drag, scrolling, Settings expansion, Dim and battery guard. The tests sample rendered pixels after Windows mouse input.
+- The screenshots show idle, timer and expanded Settings at 100% scaling. The runner forced each theme in turn and left the lid action disabled. Physical lid operation, automatic theme switching and other desktop scale settings were outside this visual test.
+- The memory readings in tests/windows-ui-3.0.6.csv were taken before the screenshot and input tests with no timer running.
+
+---
+
 # Lidless 3.0.5 verification
 
 The [v3.0.4 baseline](https://github.com/MafiaItachi/Lidless-Windows/actions/runs/52539915159) reproduced the frozen Keep awake switch on Windows Server 2022. The [additional checks](https://github.com/MafiaItachi/Lidless-Windows/actions/runs/52540313200) logged stale pixels for the slider, Dim and battery guard. The Dim preference changed in the registry while its switch stayed white. The follow-up baseline logged mismatches without failing the job so it could examine the other controls.

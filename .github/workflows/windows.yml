@@ -2,7 +2,7 @@ name: Rust Windows x64
 on:
   workflow_dispatch:
   push:
-    branches: [main, ui/panel-polish]
+    branches: [main]
 permissions:
   contents: read
 jobs:
