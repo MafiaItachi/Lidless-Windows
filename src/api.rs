@@ -189,14 +189,12 @@ bind!(
     gdi32,
     "gdi32.dll",
     fn GdiFlush()->BOOL;
-    fn SelectClipRgn(dc:HDC,rgn:HRGN)->GDI_REGION_TYPE;
     fn SaveDC(dc:HDC)->i32;
     fn RestoreDC(dc:HDC,index:i32)->BOOL;
     fn IntersectClipRect(dc:HDC,l:i32,t:i32,r:i32,b:i32)->GDI_REGION_TYPE;
     fn CreateCompatibleDC(dc: HDC) -> HDC;
     fn CreateDIBSection(dc: HDC, info: *const BITMAPINFO, format: DIB_USAGE, bits: *mut *mut core::ffi::c_void, section: HANDLE, offset: u32) -> HBITMAP;
     fn DeleteDC(dc: HDC) -> BOOL;
-    fn CombineRgn(a0: HRGN, a1: HRGN, a2: HRGN, a3: RGN_COMBINE_MODE) -> GDI_REGION_TYPE;
     fn CreateFontW(
         a0: i32,
         a1: i32,
@@ -213,12 +211,9 @@ bind!(
         a12: u32,
         a13: PCWSTR,
     ) -> HFONT;
-    fn CreatePolygonRgn(a0: *const POINT, a1: i32, a2: CREATE_POLYGON_RGN_MODE) -> HRGN;
-    fn CreateRoundRectRgn(a0: i32, a1: i32, a2: i32, a3: i32, a4: i32, a5: i32) -> HRGN;
     fn DeleteObject(a0: HGDIOBJ) -> BOOL;
     fn GetStockObject(a0: GET_STOCK_OBJECT_FLAGS) -> HGDIOBJ;
     fn RectVisible(a0: HDC, a1: *const RECT) -> BOOL;
-    fn RoundRect(a0: HDC, a1: i32, a2: i32, a3: i32, a4: i32, a5: i32, a6: i32) -> BOOL;
     fn SelectObject(a0: HDC, a1: HGDIOBJ) -> HGDIOBJ;
     fn SetBkMode(a0: HDC, a1: i32) -> i32;
     fn SetBrushOrgEx(a0: HDC, a1: i32, a2: i32, a3: *mut POINT) -> BOOL;

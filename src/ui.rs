@@ -148,7 +148,7 @@ impl App {
         self.begin(h)
     }
     unsafe fn about(&self) {
-        MessageBoxW(self.h,w!("Lidless for Windows  •  3.0.5 Rust\n\nChoose a duration to start. Off restores your prior settings. The switch starts an unlimited session. Esc hides the panel.\n\nThe lid option temporarily changes both AC and battery lid actions. Stop before packing your laptop. Battery guard resets to on at launch.\n\nWatching an app follows its process. Dimming is a temporary overlay on single-monitor systems.\n\nBased on Lidless by Anuj Kumar. Icons by Lucide."),NAME,MB_ICONINFORMATION);
+        MessageBoxW(self.h,w!("Lidless for Windows  •  3.0.6 Rust\n\nChoose a duration to start. Off restores your prior settings. The switch starts an unlimited session. Esc hides the panel.\n\nThe lid option temporarily changes both AC and battery lid actions. Stop before packing your laptop. Battery guard resets to on at launch.\n\nWatching an app follows its process. Dimming is a temporary overlay on single-monitor systems.\n\nBased on Lidless by Anuj Kumar. Icons by Lucide."),NAME,MB_ICONINFORMATION);
     }
     unsafe fn menu(&self, p: POINT) {
         let m = CreatePopupMenu();

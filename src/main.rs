@@ -39,6 +39,7 @@ use power::*;
 mod interaction;
 mod render;
 mod slider;
+mod shape;
 mod transition;
 mod tray;
 mod ui;
@@ -732,7 +733,7 @@ impl App {
             self.health.set(now + 30000);
         }
         if self.deadline.get() != 0 && self.visible() {
-            self.redraw(23, 49, 268, 85)
+            self.redraw(23, 55, 268, 85)
         }
         self.schedule()
     }

@@ -1,4 +1,5 @@
 use super::*;
+use shape::Round;
 use transition::{Kind, Tween, FULL};
 use windows_sys::Win32::System::Memory::{
     VirtualAlloc, VirtualFree, MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_READWRITE,
@@ -333,24 +334,6 @@ impl App {
             a.top + (sh - small) / 2
         };
         self.offset.set(if below { 0 } else { -10 });
-        let shape = CreateRoundRectRgn(
-            0,
-            if below { z(10) } else { 0 },
-            width + 1,
-            height + 1 - if below { 0 } else { z(10) },
-            z(41),
-            z(41),
-        );
-        let points = [-11i32, -1, 1, 11].map(|dx| {
-            let v = if dx.abs() == 11 { z(12) } else { 0 };
-            POINT {
-                x: z(tip + dx),
-                y: if below { v } else { height - v },
-            }
-        });
-        let tab = CreatePolygonRgn(points.as_ptr(), 4, WINDING);
-        CombineRgn(shape, shape, tab, RGN_OR);
-        DeleteObject(tab);
         // Position and pixels are submitted together. Transparent areas
         // let clicks pass through without a separate window region update.
         let mut surface = self
@@ -362,16 +345,13 @@ impl App {
         }
         let mut ok = false;
         if let Some(mut f) = surface {
-            SelectClipRgn(f.dc, null_mut());
+            f.tip = self.anchor.get().map(|_| z(tip));
             let all = RECT {
                 left: 0,
                 top: 0,
                 right: width,
                 bottom: height,
             };
-            SetDCBrushColor(f.dc, 0xff00ff);
-            FillRect(f.dc, &all, GetStockObject(DC_BRUSH));
-            SelectClipRgn(f.dc, shape);
             let pos = POINT { x: left, y: top };
             // Keep the actual clamped destination, including the one-pixel
             // rounding difference when centered on an odd-height desktop.
@@ -434,7 +414,6 @@ impl App {
             }
             ValidateRect(self.h, null());
         }
-        DeleteObject(shape);
         self.layout_busy.set(false);
         if !ok {
             self.alert(w!(
@@ -493,10 +472,6 @@ impl App {
             self.redraw(12, y - 16, WIDTH - 12, y + 16)
         }
     }
-    unsafe fn draw_to(&self, dc: HDC, area: RECT) {
-        let c = if self.night.get() { DARK } else { LIGHT };
-        Canvas { a: self, dc, c }.draw(area)
-    }
     pub(super) unsafe fn paint(&self) {
         let mut ps = zeroed();
         BeginPaint(self.h, &mut ps);
@@ -527,6 +502,7 @@ pub(super) struct Surface {
     old: HGDIOBJ,
     size: SIZE,
     bits: *mut u32,
+    tip: Option<i32>,
     compact: POINT,
     backup: *mut u32,
     base: i32,
@@ -560,6 +536,7 @@ impl Surface {
                 cy: height,
             },
             bits: data.cast(),
+            tip: None,
             compact: POINT { x: 0, y: 0 },
             backup: null_mut(),
             base: 0,
@@ -586,24 +563,12 @@ impl Surface {
             return false;
         }
         IntersectClipRect(self.dc, r.left, r.top, r.right, r.bottom);
-        a.draw_to(self.dc, r);
+        let c = if a.night.get() { DARK } else { LIGHT };
+        let canvas = Canvas { a, dc: self.dc, c, surface: self, clip: r };
+        canvas.draw(r);
         RestoreDC(self.dc, saved);
-        // Finish GDI writes before accessing DIB memory. Pixels outside the
-        // rounded clip start magenta and become transparent. The opaque UI
-        // uses the original palette. Touch only the dirty rows on timer ticks.
         GdiFlush();
-        for y in r.top..r.bottom {
-            let start = y as usize * self.size.cx as usize + r.left as usize;
-            for p in
-                core::slice::from_raw_parts_mut(self.bits.add(start), (r.right - r.left) as usize)
-            {
-                if *p == 0xff00ff {
-                    *p = 0
-                } else if *p != 0 {
-                    *p |= 0xff000000
-                }
-            }
-        }
+        canvas.composite();
         true
     }
     unsafe fn reserve_strip(&mut self, a: &App) -> bool {
@@ -774,23 +739,23 @@ const fn rgb(r: u32, g: u32, b: u32) -> u32 {
     r | (g << 8) | (b << 16)
 }
 const DARK: Colors = Colors {
-    bg: rgb(37, 37, 40),
+    bg: rgb(40, 40, 48),
     fg: rgb(245, 245, 247),
-    muted: rgb(185, 185, 191),
-    line: rgb(83, 83, 88),
-    track: rgb(74, 74, 80),
+    muted: rgb(199, 199, 211),
+    line: rgb(75, 75, 86),
+    track: rgb(100, 100, 113),
     accent: rgb(82, 164, 255),
-    hover: rgb(55, 55, 59),
+    hover: rgb(59, 59, 70),
     blue: rgb(58, 135, 247),
 };
 const LIGHT: Colors = Colors {
-    bg: rgb(250, 248, 247),
-    fg: rgb(34, 33, 34),
-    muted: rgb(111, 110, 112),
-    line: rgb(196, 194, 194),
-    track: rgb(225, 223, 223),
-    accent: rgb(0, 119, 241),
-    hover: rgb(236, 234, 235),
+    bg: rgb(251, 251, 253),
+    fg: rgb(29, 30, 38),
+    muted: rgb(89, 94, 108),
+    line: rgb(221, 223, 230),
+    track: rgb(214, 217, 225),
+    accent: rgb(0, 100, 215),
+    hover: rgb(235, 237, 243),
     blue: rgb(38, 131, 246),
 };
 fn mix(a: u32, b: u32, k: u32) -> u32 {
@@ -809,21 +774,83 @@ struct Canvas<'a> {
     a: &'a App,
     dc: HDC,
     c: Colors,
+    surface: &'a Surface,
+    clip: RECT,
 }
 impl Canvas<'_> {
+    // Paint directly into the existing top-down DIB. Every software draw
+    // respects the dirty rectangle, including partial slider repaints.
+    unsafe fn fill(&self, shape: Round, color: u32, opacity: u32) {
+        let l = shape.left.max(self.clip.left);
+        let r = shape.right.min(self.clip.right);
+        let t = shape.top.max(self.clip.top);
+        let b = shape.bottom.min(self.clip.bottom);
+        if r <= l || b <= t { return; }
+        GdiFlush();
+        let ink = color.swap_bytes() >> 8;
+        for y in t..b {
+            let row = self.surface.bits.add((y * self.surface.size.cx) as usize);
+            for x in l..r {
+                let alpha = shape.coverage(x, y, 0) * opacity / 255;
+                let p = row.add(x as usize);
+                *p = if alpha == 255 { ink } else { mix(*p, ink, alpha) };
+            }
+        }
+    }
     unsafe fn rect(&self, x: i32, y: i32, w: i32, h: i32, r: i32, color: u32) {
         let a = self.a;
-        let d = a.z(r * 2);
-        SetDCBrushColor(self.dc, color);
-        RoundRect(
-            self.dc,
-            a.z(x),
-            a.y(y),
-            a.z(x + w) + 1,
-            a.y(y + h) + 1,
-            d,
-            d,
-        );
+        self.fill(Round::new(a.z(x), a.y(y), a.z(x+w), a.y(y+h), a.z(r)), color, 255);
+    }
+    // Premultiplied coverage, a one-pixel keyline and a short ambient
+    // shadow. The tray pointer follows the actual icon on either edge.
+    unsafe fn composite(&self) {
+        let a = self.a;
+        let w = self.surface.size.cx;
+        let h = self.surface.size.cy;
+        let below = a.offset.get() == 0;
+        let pad = a.z(4);
+        let top = if below { a.z(10) } else { pad };
+        let bottom = h - if below { pad } else { a.z(10) };
+        let panel = Round::new(pad, top, w-pad, bottom, a.z(19));
+        let border = if a.night.get() { 0x57565f } else { 0xd5d6dc };
+        let corner = a.z(21);
+        let edge = pad + corner;
+        let tip = self.surface.tip;
+        let tip_width = a.z(10);
+        let shadow2 = a.z(2);
+        let shadow3 = a.z(3);
+        let rim = a.z(1).max(1);
+        for y in self.clip.top..self.clip.bottom {
+            let row = self.surface.bits.add((y*w) as usize);
+            let near_end = y < top + corner || y >= bottom - corner;
+            for x in self.clip.left..self.clip.right {
+                let p = row.add(x as usize);
+                if !near_end && x >= edge && x < w-edge {
+                    *p |= 0xff000000;
+                    continue;
+                }
+                let mut outer = panel.coverage(x, y, 0);
+                let mut inner = panel.coverage(x, y, rim);
+                if let Some(tx) = tip {
+                    let depth = if below { top - y } else { y + 1 - bottom };
+                    if depth >= -rim && (x - tx).abs() <= tip_width + rim {
+                        let d = tip_width * 2 - (2 * (x-tx) + 1).abs() - 2 * depth + 1;
+                        outer = outer.max((128 + d * 90).clamp(0,255) as u32);
+                        inner = inner.max((128 + (d - 3 * rim) * 90).clamp(0,255) as u32);
+                    }
+                }
+                if inner == 255 {
+                    *p |= 0xff000000;
+                } else {
+                    let shadow = (panel.coverage(x,y,-rim) * 24
+                        + panel.coverage(x,y,-shadow2) * 14
+                        + panel.coverage(x,y,-shadow3) * 6) / 255;
+                    let alpha = outer + (255 - outer) * shadow / 255;
+                    let color = mix(border, *p, inner);
+                    *p = (alpha << 24) | mix(0, color, outer);
+                }
+            }
+        }
     }
     unsafe fn rule(&self, y: i32) {
         let mut r = self.a.bounds(24, y, WIDTH - 24, y);
@@ -854,9 +881,9 @@ impl Canvas<'_> {
             DEFAULT_CHARSET as u32,
             0,
             0,
-            CLEARTYPE_QUALITY as u32,
+            ANTIALIASED_QUALITY as u32,
             FF_SWISS as u32,
-            w!("Segoe UI"),
+            if weight >= 600 { w!("Segoe UI Semibold") } else { w!("Segoe UI") },
         );
         let old = SelectObject(self.dc, f);
         SetTextColor(self.dc, col);
@@ -915,28 +942,21 @@ impl Canvas<'_> {
         );
     }
     unsafe fn switch(&self, y: i32, on: bool, header: bool, enabled: bool) {
-        let (w, h) = if header { (46, 20) } else { (50, 23) };
+        let (w, h) = if header { (46, 26) } else { (40, 22) };
         let x = 318 - w;
-        self.rect(
-            x,
-            y - h / 2,
-            w,
-            h,
-            h / 2,
-            if on { self.c.blue } else { self.c.track },
-        );
-        self.rect(
-            x + if on { w - 29 } else { 2 },
-            y - h / 2 + 2,
-            27,
-            h - 4,
-            (h - 4) / 2,
-            if enabled {
-                0xffffff
-            } else {
-                rgb(219, 219, 220)
-            },
-        );
+        let top = y - h / 2;
+        let track = if on { self.c.blue } else if self.a.night.get() {
+            rgb(108, 109, 121)
+        } else {
+            rgb(198, 201, 209)
+        };
+        let track = if enabled { track } else { mix(track, self.c.bg, 112) };
+        self.rect(x, top, w, h, h, track);
+        let d = h - 4;
+        let left = x + if on { w - d - 2 } else { 2 };
+        let a = self.a;
+        self.fill(Round::new(a.z(left), a.y(top+3), a.z(left+d), a.y(top+3+d), a.z(d)), 0, 32);
+        self.rect(left, top + 2, d, d, d, if enabled { 0xffffff } else { self.c.hover });
     }
     unsafe fn percent() -> Option<u32> {
         battery()
@@ -1008,11 +1028,11 @@ impl Canvas<'_> {
         ];
         self.text(
             24,
-            110,
+            111,
             294,
-            15,
+            16,
             600,
-            if n != 0 { c.accent } else { c.muted },
+            if n != 0 { c.accent } else { c.fg },
             if !a.watch.get().is_null() && a.drag.get().is_none() {
                 w!("Awake until the app quits")
             } else {
@@ -1024,7 +1044,6 @@ impl Canvas<'_> {
         self.track(x);
         for j in 0..7 {
             let mid = 39 + j * 44;
-            self.rect(mid - 1, 147, 2, 2, 1, c.line);
             let col = if j == n { c.accent } else { c.muted };
             if j < 6 {
                 self.text(
@@ -1045,35 +1064,20 @@ impl Canvas<'_> {
     }
     unsafe fn track(&self, x: i32) {
         let a = self.a;
-        self.rect(26, 135, 290, 8, 4, self.c.track);
-        if x > a.z(39) {
-            SetDCBrushColor(self.dc, self.c.accent);
-            RoundRect(
-                self.dc,
-                a.z(26),
-                a.y(135),
-                x + 1,
-                a.y(143) + 1,
-                a.z(8),
-                a.z(8),
-            );
-        }
+        let bar = |right| Round::new(a.z(29), a.y(136), right, a.y(142), a.z(4));
+        self.fill(bar(a.z(313)), self.c.track, 255);
+        if x > a.z(39) { self.fill(bar(x), self.c.blue, 255); }
     }
     unsafe fn knob(&self, x: i32) {
         let a = self.a;
-        let shadow = mix(self.c.bg, 0, if a.night.get() { 100 } else { 25 });
-        for (half, bottom, radius, color) in [(14, 151, 22, shadow), (13, 149, 20, 0xffffff)] {
-            SetDCBrushColor(self.dc, color);
-            RoundRect(
-                self.dc,
-                x - a.z(half),
-                a.y(128),
-                x + a.z(half) + 1,
-                a.y(bottom) + 1,
-                a.z(radius),
-                a.z(radius),
-            );
-        }
+        let radius = a.z(10);
+        let cy = a.y(139);
+        let disc = |r: i32, offset: i32| Round::new(x-r, cy+offset-r, x+r, cy+offset+r, r);
+        let unit = a.z(1);
+        self.fill(disc(radius + 2 * unit, unit), 0, 12);
+        self.fill(disc(radius + unit, unit), 0, 24);
+        self.fill(disc(radius + unit, 0), 0, 18);
+        self.fill(disc(radius, 0), 0xffffff, 255);
     }
     fn highlight(&self, i: i32) -> bool {
         self.a.over.get() == i || self.a.focus.get() == i
@@ -1115,12 +1119,12 @@ impl Canvas<'_> {
             } else {
                 c.bg
             };
-            self.icon(24, y, 19, art[j], c.muted, bg);
+            self.icon(24, y, 20, art[j], c.muted, bg);
             self.text(
-                60,
+                54,
                 if i == BATTERY { y - 8 } else { y },
-                207,
-                if i == LID { 14 } else { 16 },
+                218,
+                15,
                 400,
                 if a.enabled(i) { c.fg } else { c.muted },
                 names[j],
@@ -1138,13 +1142,13 @@ impl Canvas<'_> {
                     } else {
                         w!("Guard at 20%")
                     };
-                    self.text(60, y + 10, 198, 13, 400, c.muted, label, 0);
+                    self.text(54, y + 10, 198, 13, 400, c.muted, label, 0);
                     self.switch(y, a.guard_on.get(), false, true)
                 }
                 LOGIN => self.switch(y, a.login.get(), false, true),
                 SOUND => self.switch(y, a.sound.get(), false, true),
                 SHORTCUT => {
-                    self.rect(215, y - 12, 103, 24, 7, c.track);
+                    self.rect(215, y - 11, 103, 22, 6, mix(c.bg, c.fg, 21));
                     self.text(
                         216,
                         y,
@@ -1161,8 +1165,7 @@ impl Canvas<'_> {
                     )
                 }
                 WATCH => {
-                    self.icon(281, y, 17, mask!("chevrons_up_down"), c.fg, bg);
-                    self.icon(302, y, 15, mask!("chevron_down"), c.fg, bg)
+                    self.icon(301, y, 16, mask!("chevrons_up_down"), c.muted, bg)
                 }
                 DISPLAY => self.icon(301, y, 16, mask!("chevron_right"), c.muted, bg),
                 DIM => self.switch(y, a.dim.get(), false, true),
@@ -1208,9 +1211,6 @@ impl Canvas<'_> {
         if r.top >= a.y(126) && r.bottom <= a.y(153) {
             let x = a.thumb_x();
             self.track(x);
-            for j in 0..7 {
-                self.rect(38 + j * 44, 147, 2, 2, 1, c.line);
-            }
             self.knob(x);
             return;
         }
@@ -1227,8 +1227,8 @@ impl Canvas<'_> {
                 24,
                 43,
                 234,
-                19,
-                700,
+                20,
+                600,
                 c.fg,
                 if a.dirty.get() {
                     w!("Check lid settings")
@@ -1249,8 +1249,8 @@ impl Canvas<'_> {
         } else {
             c.bg
         };
-        self.icon(24, 202, 16, mask!("settings"), c.muted, bg);
-        self.text(48, 202, 200, 15, 600, c.muted, w!("Settings"), 0);
+        self.icon(24, 202, 20, mask!("settings"), c.muted, bg);
+        self.text(54, 202, 200, 16, 600, c.fg, w!("Settings"), 0);
         self.icon(
             303,
             202,
@@ -1272,7 +1272,7 @@ impl Canvas<'_> {
             24,
             y,
             101,
-            14,
+            13,
             400,
             c.muted,
             if a.bound.get() {
@@ -1286,8 +1286,8 @@ impl Canvas<'_> {
             127,
             y,
             96,
-            14,
-            500,
+            13,
+            400,
             if self.highlight(HIDE_PANEL) { c.accent } else { c.muted },
             w!("Hide to tray"),
             DT_CENTER,
@@ -1296,7 +1296,7 @@ impl Canvas<'_> {
             225,
             y,
             93,
-            15,
+            14,
             400,
             if self.highlight(QUIT) {
                 c.accent

@@ -101,6 +101,16 @@ New-Item -Path $reg -Force | Out-Null
 Set-ItemProperty $reg Lid 0 -Type DWord
 Set-ItemProperty $reg Theme $(if ($Tray) {2} else {1}) -Type DWord
 Set-ItemProperty $reg Dim 0 -Type DWord
+# Use a plain background behind translucent window edges on the CI desktop.
+Add-Type -AssemblyName System.Windows.Forms
+$back=[System.Windows.Forms.Form]::new()
+$back.FormBorderStyle='None'
+$back.StartPosition='Manual'
+$back.Bounds=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$back.BackColor=[Drawing.ColorTranslator]::FromHtml($(if ($Tray) {'#171823'} else {'#E6EBF3'}))
+$back.Show()
+$back.Refresh()
+[System.Windows.Forms.Application]::DoEvents()
 $exe=Join-Path (Split-Path $PSScriptRoot) 'Lidless.exe'
 $p=Start-Process -FilePath $exe -ArgumentList $(if ($Tray) {'--tray'} else {'--show'}) -PassThru
 try {
@@ -130,14 +140,14 @@ try {
     if ([Controls]::Box().b - [Controls]::Box().y -lt 1.8*($b.b-$b.y)) {throw 'Settings did not expand'}
     [Controls]::Click(292,443)
     if ((Get-ItemProperty $reg).Dim -ne 1) {throw 'Dim preference did not change'}
-    Assert-Blue 278 443 $true 'dim on'
+    Assert-Blue 286 443 $true 'dim on'
     Save-Panel 'settings'
     [Controls]::Click(292,443)
-    Assert-Blue 278 443 $false 'dim off'
+    Assert-Blue 286 443 $false 'dim off'
     [Controls]::Click(292,246)
-    Assert-Blue 278 246 $false 'battery guard off'
+    Assert-Blue 286 246 $false 'battery guard off'
     [Controls]::Click(292,246)
-    Assert-Blue 278 246 $true 'battery guard on'
+    Assert-Blue 286 246 $true 'battery guard on'
     [Controls]::Click(83,202)
     [Controls]::Wheel(120)
     Assert-Blue 282 56 $true 'wheel starts 30 minutes'
@@ -146,4 +156,5 @@ try {
 } finally {
     if ([Controls]::h -ne [IntPtr]::Zero) { [void][Controls]::PostMessage([Controls]::h,0x8003,[IntPtr]0,[IntPtr]0) }
     $null=$p.WaitForExit(4000)
+    $back.Dispose()
 }
