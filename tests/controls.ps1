@@ -56,6 +56,13 @@ public static class Controls {
         finally {Event(4);}
         Thread.Sleep(300);
     }
+    public static void Capture(IntPtr dst) {
+        Rect r=Box();
+        var screen=GetDC(IntPtr.Zero);
+        bool ok=BitBlt(dst,0,0,r.r-r.x,r.b-r.y,screen,r.x,r.y,0x40CC0020);
+        ReleaseDC(IntPtr.Zero,screen);
+        if(!ok)throw new Exception("Panel capture failed");
+    }
     public static uint Pixel(int x,int y) {
         var p=Pt(x,y);
         var screen=GetDC(IntPtr.Zero);
@@ -70,6 +77,19 @@ public static class Controls {
     }
 }
 '@
+function Save-Panel($state) {
+    [Controls]::Move(204,85)
+    Start-Sleep -Milliseconds 200
+    $box=[Controls]::Box()
+    $bitmap=[Drawing.Bitmap]::new(($box.r-$box.x),($box.b-$box.y))
+    $g=[Drawing.Graphics]::FromImage($bitmap)
+    $dc=$g.GetHdc()
+    try { [Controls]::Capture($dc) }
+    finally { $g.ReleaseHdc($dc); $g.Dispose() }
+    $theme=if ($Tray) {'Dark'} else {'Light'}
+    $bitmap.Save((Join-Path $PWD "$theme-$state.png"), [Drawing.Imaging.ImageFormat]::Png)
+    $bitmap.Dispose()
+}
 function Assert-Blue($x,$y,$on,$step) {
     $c=[Controls]::Pixel($x,$y)
     $blue=(($c -shr 16) -band 255) - ($c -band 255) -gt 90
@@ -79,6 +99,7 @@ function Assert-Blue($x,$y,$on,$step) {
 $reg='HKCU:\Software\LidlessWin'
 New-Item -Path $reg -Force | Out-Null
 Set-ItemProperty $reg Lid 0 -Type DWord
+Set-ItemProperty $reg Theme $(if ($Tray) {2} else {1}) -Type DWord
 Set-ItemProperty $reg Dim 0 -Type DWord
 $exe=Join-Path (Split-Path $PSScriptRoot) 'Lidless.exe'
 $p=Start-Process -FilePath $exe -ArgumentList $(if ($Tray) {'--tray'} else {'--show'}) -PassThru
@@ -90,6 +111,7 @@ try {
     $b=[Controls]::Box()
     Write-Host "Window $($b.x),$($b.y) to $($b.r),$($b.b)"
     Assert-Blue 282 56 $false 'initial'
+    Save-Panel 'idle'
     [Controls]::Click(295,56)
     Assert-Blue 282 56 $true 'switch on'
     [Controls]::Click(295,56)
@@ -98,6 +120,7 @@ try {
     Assert-Blue 282 56 $true 'timer enabled'
     Assert-Blue 100 139 $true 'one hour'
     Assert-Blue 150 139 $false 'one hour limit'
+    Save-Panel 'timer'
     [Controls]::Drag(127,215)
     Assert-Blue 190 139 $true 'drag to four hours'
     [Controls]::Click(39,163)
@@ -108,6 +131,7 @@ try {
     [Controls]::Click(292,443)
     if ((Get-ItemProperty $reg).Dim -ne 1) {throw 'Dim preference did not change'}
     Assert-Blue 278 443 $true 'dim on'
+    Save-Panel 'settings'
     [Controls]::Click(292,443)
     Assert-Blue 278 443 $false 'dim off'
     [Controls]::Click(292,246)
